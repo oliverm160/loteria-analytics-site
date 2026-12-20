@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOTERIA ANALYTICS</title>
+<meta name="claude:search" content="Sistema LOTERIA ANALYTICS rodando no navegador: importa CSV de resultados de loterias, audita os dados, calcula frequências, pares, trios, padrões, testes estatísticos, simulações Monte Carlo, gera jogos experimentais e relatórios Excel, PDF e CSV. Painel em Streamlit com menu lateral.">
+<link rel="stylesheet" href="stlite/stlite.css">
+<style>
+ body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#fff;color:#1b1f24}
+ #boot{max-width:640px;margin:12vh auto;padding:0 20px}
+ #boot h1{font-size:34px;line-height:1.1;margin:0 0 12px}
+ #boot p{margin:6px 0;color:#444}
+ #bar{height:10px;background:#e8eef6;border-radius:6px;overflow:hidden;margin:18px 0 8px}
+ #bar i{display:block;height:100%;width:3%;background:#257de0;transition:width .3s}
+ #err{color:#b00020;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="boot">
+ <h1>🎲 LOTERIA ANALYTICS</h1>
+ <p>Carregando o sistema completo dentro do seu navegador (Python + Streamlit). Na primeira vez leva de 30 segundos a 2 minutos; nada é instalado no computador e nada é salvo.</p>
+ <div id="bar"><i id="fill"></i></div>
+ <p id="msg">Baixando os arquivos…</p>
+ <p id="err"></p>
+</div>
+<div id="root"></div>
+<script>
+{
+  // Downloads: inside claude.ai the page cannot start downloads by itself; the download buttons
+  // (Excel, PDF, CSV) are routed through the "downloads" capability. Outside it, normal behaviour.
+  const blobs = new Map();
+  const create = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (o) => { const u = create(o); if (o instanceof Blob) { blobs.set(u, o); setTimeout(() => blobs.delete(u), 300000); } return u; };
+  let dl = null;
+  (async () => {
+    for (let i = 0; i < 100 && !window.claude; i++) await new Promise(r => setTimeout(r, 100));
+    try { dl = window.claude ? await window.claude.use('downloads') : null; } catch { dl = null; }
+  })();
+  const toast = (text) => {
+    const d = document.createElement('div'); d.textContent = text;
+    d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1f24;color:#fff;padding:12px 18px;border-radius:8px;font:15px system-ui;z-index:99999;max-width:90vw';
+    document.body.append(d); setTimeout(() => d.remove(), 6000);
+  };
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    const blob = this.hasAttribute('download') && blobs.get(this.href);
+    if (dl && blob) {
+      const name = this.getAttribute('download') || 'arquivo';
+      dl.save({ filename: name, data: blob }).catch(e => {
+        if (e && e.code === 'declined') return;
+        toast('Não foi possível baixar ' + name + (e && e.message ? ': ' + e.message : '.'));
+      });
+      return;
+    }
+    return click.call(this);
+  };
+}
+</script>
+<script type="module">
+{
+  const base = new URL('.', document.baseURI).href;
+  const msg = document.getElementById('msg'), fill = document.getElementById('fill'), err = document.getElementById('err');
+  let pct = 3;
+  const tick = setInterval(() => { pct = Math.min(95, pct + (95 - pct) * 0.04); fill.style.width = pct + '%'; }, 500);
+  try {
+    const { mount } = await import(base + 'stlite/stlite.js');
+    const wheels = ["et_xmlfile-2.0.0-py3-none-any.whl", "itsdangerous-2.2.0-py3-none-any.whl", "openpyxl-3.1.5-py2.py3-none-any.whl", "plotly-7.2.0-py3-none-any.whl", "python_multipart-0.0.37-py3-none-any.whl", "reportlab-4.5.1-py3-none-any.whl"].map(w => base + 'wheels/' + w);
+    msg.textContent = 'Iniciando o Python e as bibliotecas de estatística…';
+    const ctl = mount({
+      entrypoint: 'app.py',
+      files: {},
+      archives: [{ url: base + 'app.zip', format: 'zip', options: {} }],
+      requirements: ['scipy', 'matplotlib', 'charset-normalizer', 'narwhals', ...wheels],
+      pyodideUrl: base + 'pyodide/pyodide.mjs',
+      streamlitConfig: { 'client.toolbarMode': 'minimal', 'client.showErrorDetails': true, 'server.maxUploadSize': 20, 'theme.base': 'light' },
+    }, document.getElementById('root'));
+    const obs = new MutationObserver(() => {
+      if (document.querySelector('[data-testid="stSidebarNav"], [data-testid="stAppViewContainer"] h1')) {
+        clearInterval(tick); document.getElementById('boot').remove(); obs.disconnect();
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  } catch (e) { clearInterval(tick); err.textContent = 'Falha ao carregar: ' + e; }
+}
+</script>
+</body>
+</html>
